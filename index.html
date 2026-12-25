@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>Lector de facturas</title>
+</head>
+
+<body>
+  <main>
+    <section id="controles">
+      <input type="file" id="input-archivo" accept=".xlsx,.xls,.csv" />
+      <button id="btn-camara" disabled>Iniciar cámara</button>
+      <button id="btn-exportar" disabled>Descargar Excel</button>
+      <button id="btn-exportar-csv" disabled>Descargar CSV</button>
+      <button type="button" id="btn-proveedores">Proveedores</button>
+    </section>
+
+    <p id="estado">Subí el Excel o CSV de Mis Comprobantes para empezar.</p>
+
+    <section id="panel-nuevo-proveedor" hidden>
+      <p id="texto-nuevo-proveedor"></p>
+      <input type="text" id="input-nombre-proveedor" placeholder="Escribí el nombre del proveedor..." />
+      <button type="button" id="btn-guardar-proveedor">Guardar</button>
+      <button type="button" id="btn-omitir-proveedor">Omitir</button>
+    </section>
+
+    <div id="lector-qr"></div>
+
+    <section id="panel-proveedores" hidden>
+      <div>
+        <h2>Agenda de Proveedores (<span id="contador-proveedores">0</span>)</h2>
+        <button type="button" id="btn-cerrar-proveedores">Cerrar</button>
+      </div>
+
+      <form id="form-proveedor">
+        <input type="text" id="prov-cuit" placeholder="CUIT (solo números)" required />
+        <select id="prov-tipo-doc">
+          <option value="CUIT">CUIT</option>
+          <option value="CUIL">CUIL</option>
+          <option value="DNI">DNI</option>
+        </select>
+        <input type="text" id="prov-nombre" placeholder="Nombre / Razón social" required />
+        <input type="text" id="prov-notas" placeholder="Notas (opcional)" />
+        <button type="submit" id="btn-submit-proveedor">Guardar</button>
+        <button type="button" id="btn-cancelar-edicion" hidden>Cancelar</button>
+      </form>
+
+      <input type="search" id="buscar-proveedor" placeholder="Buscar por CUIT, nombre o nota..." />
+
+      <table>
+        <thead>
+          <tr>
+            <th>CUIT</th>
+            <th>Tipo Doc.</th>
+            <th>Denominación Emisor</th>
+            <th>Último Comp.</th>
+            <th>Notas</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-proveedores-body"></tbody>
+      </table>
+    </section>
+
+    <div id="tabla-contenedor">
+      <table>
+        <thead></thead>
+        <tbody id="tabla-body"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+
+</html>
