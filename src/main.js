@@ -189,36 +189,48 @@ inputArchivo?.addEventListener('change', async (e) => {
 
 // 2. Prender / Apagar cámara
 btnCamara?.addEventListener('click', async () => {
-    if (!camaraActiva) {
-        await iniciarCamara('lector-qr', (urlQR) => {
-            try {
-                const datosQR = decodificarQR(urlQR);
-                const resultado = cruzarComprobante(listaComprobantes, datosQR, clavesEscaneadas);
+    btnCamara.disabled = true;
+    try {
+        if (!camaraActiva) {
+            await iniciarCamara('lector-qr', (urlQR) => {
+                try {
+                    const datosQR = decodificarQR(urlQR);
+                    const resultado = cruzarComprobante(listaComprobantes, datosQR, clavesEscaneadas);
 
-                if (resultado.tipo === 'DUPLICADO') {
-                    reproducirBip(440, 150);
-                    mensajeEstado.textContent = 'Factura ya escaneada.';
-                    return;
+                    if (resultado.tipo === 'DUPLICADO') {
+                        reproducirBip(440, 150);
+                        mensajeEstado.textContent = 'Factura ya escaneada.';
+                        return;
+                    }
+
+                    reproducirBip(950, 100);
+                    mensajeEstado.textContent = `Leído: ${datosQR.ptoVta}-${datosQR.nroCmp} → ${resultado.registro.estado}`;
+                    renderizarFilas();
+
+                    if (resultado.proveedorDesconocido) {
+                        mostrarPanelNuevoProveedor(resultado.registro);
+                    }
+                } catch (err) {
+                    reproducirBip(250, 200);
+                    mensajeEstado.textContent = err.message;
                 }
-
-                reproducirBip(950, 100);
-                mensajeEstado.textContent = `Leído: ${datosQR.ptoVta}-${datosQR.nroCmp} → ${resultado.registro.estado}`;
-                renderizarFilas();
-
-                if (resultado.proveedorDesconocido) {
-                    mostrarPanelNuevoProveedor(resultado.registro);
-                }
-            } catch (err) {
-                reproducirBip(250, 200);
-                mensajeEstado.textContent = err.message;
-            }
-        });
-        camaraActiva = true;
-        btnCamara.textContent = 'Detener cámara';
-    } else {
-        await detenerCamara();
+            });
+            camaraActiva = true;
+            btnCamara.textContent = 'Detener cámara';
+        } else {
+            await detenerCamara();
+            camaraActiva = false;
+            btnCamara.textContent = 'Iniciar cámara';
+        }
+    } catch (err) {
+        console.error('Error con la cámara:', err);
         camaraActiva = false;
         btnCamara.textContent = 'Iniciar cámara';
+        if (mensajeEstado) {
+            mensajeEstado.textContent = `No se pudo abrir la cámara: ${err?.message || err}`;
+        }
+    } finally {
+        btnCamara.disabled = false;
     }
 });
 
