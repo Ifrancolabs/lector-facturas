@@ -1,79 +1,153 @@
 <!doctype html>
 <html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lector QR AFIP / ARCA</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="marca">
+          <h1>Lector QR ARCA</h1>
+          <p>Control local de comprobantes y proveedores</p>
+        </div>
 
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" href="data:," />
-  <title>Lector de facturas</title>
-</head>
+        <nav id="controles" class="controles" aria-label="Acciones principales">
+          <label for="input-archivo" class="btn btn-primario">
+            Subir Excel / CSV
+          </label>
+          <input
+            type="file"
+            id="input-archivo"
+            accept=".xlsx,.xls,.csv"
+            class="sr-only"
+          />
 
-<body>
-  <main>
-    <section id="controles">
-      <input type="file" id="input-archivo" accept=".xlsx,.xls,.csv" />
-      <button id="btn-camara" disabled>Iniciar cámara</button>
-      <button id="btn-exportar" disabled>Descargar Excel</button>
-      <button id="btn-exportar-csv" disabled>Descargar CSV</button>
-      <button type="button" id="btn-proveedores">Proveedores</button>
-    </section>
+          <button type="button" id="btn-camara" class="btn btn-acento" disabled>
+            Iniciar cámara
+          </button>
+          <button type="button" id="btn-proveedores" class="btn btn-secundario">
+            Proveedores
+          </button>
+          <button type="button" id="btn-exportar" class="btn btn-secundario" disabled>
+            Exportar Excel
+          </button>
+          <button type="button" id="btn-exportar-csv" class="btn btn-secundario" disabled>
+            Exportar CSV
+          </button>
+        </nav>
+      </header>
 
-    <p id="estado">Subí el Excel o CSV de Mis Comprobantes para empezar.</p>
+      <main class="contenido">
+        <p id="estado" class="barra-estado" role="status" aria-live="polite">
+          Subí un archivo de Mis Comprobantes (Excel o CSV) para comenzar.
+        </p>
 
-    <section id="panel-nuevo-proveedor" hidden>
-      <p id="texto-nuevo-proveedor"></p>
-      <input type="text" id="input-nombre-proveedor" placeholder="Escribí el nombre del proveedor..." />
-      <button type="button" id="btn-guardar-proveedor">Guardar</button>
-      <button type="button" id="btn-omitir-proveedor">Omitir</button>
-    </section>
+        <div id="lector-qr" class="lector-qr"></div>
 
-    <div id="lector-qr"></div>
+        <section id="panel-nuevo-proveedor" class="tarjeta tarjeta-alerta" hidden>
+          <p id="texto-nuevo-proveedor" class="alerta-texto"></p>
+          <div class="nuevo-prov-controles">
+            <input
+              type="text"
+              id="input-nombre-proveedor"
+              class="campo"
+              placeholder="Escribí el nombre del proveedor..."
+            />
+            <button type="button" id="btn-guardar-proveedor" class="btn btn-primario">
+              Guardar
+            </button>
+            <button type="button" id="btn-omitir-proveedor" class="btn btn-fantasma">
+              Omitir
+            </button>
+          </div>
+        </section>
 
-    <section id="panel-proveedores" hidden>
-      <div>
-        <h2>Agenda de Proveedores (<span id="contador-proveedores">0</span>)</h2>
-        <button type="button" id="btn-cerrar-proveedores">Cerrar</button>
-      </div>
+        <section id="panel-proveedores" class="tarjeta" hidden>
+          <div class="tarjeta-header">
+            <h2>
+              Agenda de Proveedores
+              <span id="contador-proveedores" class="badge">0</span>
+            </h2>
+            <button type="button" id="btn-cerrar-proveedores" class="btn btn-fantasma">
+              Cerrar
+            </button>
+          </div>
 
-      <form id="form-proveedor">
-        <input type="text" id="prov-cuit" placeholder="CUIT (solo números)" required />
-        <select id="prov-tipo-doc">
-          <option value="CUIT">CUIT</option>
-          <option value="CUIL">CUIL</option>
-          <option value="DNI">DNI</option>
-        </select>
-        <input type="text" id="prov-nombre" placeholder="Nombre / Razón social" required />
-        <input type="text" id="prov-notas" placeholder="Notas (opcional)" />
-        <button type="submit" id="btn-submit-proveedor">Guardar</button>
-        <button type="button" id="btn-cancelar-edicion" hidden>Cancelar</button>
-      </form>
+          <form id="form-proveedor" class="form-proveedor">
+            <input
+              type="text"
+              id="prov-cuit"
+              class="campo"
+              placeholder="CUIT (solo números)"
+              inputmode="numeric"
+              required
+            />
+            <select id="prov-tipo-doc" class="campo">
+              <option value="CUIT">CUIT</option>
+              <option value="CUIL">CUIL</option>
+              <option value="DNI">DNI</option>
+            </select>
+            <input
+              type="text"
+              id="prov-nombre"
+              class="campo"
+              placeholder="Nombre / Razón social"
+              required
+            />
+            <input
+              type="text"
+              id="prov-notas"
+              class="campo"
+              placeholder="Notas (opcional)"
+            />
+            <div class="form-acciones">
+              <button type="submit" id="btn-submit-proveedor" class="btn btn-primario">
+                Guardar
+              </button>
+              <button type="button" id="btn-cancelar-edicion" class="btn btn-fantasma" hidden>
+                Cancelar
+              </button>
+            </div>
+          </form>
 
-      <input type="search" id="buscar-proveedor" placeholder="Buscar por CUIT, nombre o nota..." />
+          <input
+            type="search"
+            id="buscar-proveedor"
+            class="campo campo-busqueda"
+            placeholder="Buscar por CUIT, nombre o nota..."
+          />
 
-      <table>
-        <thead>
-          <tr>
-            <th>CUIT</th>
-            <th>Tipo Doc.</th>
-            <th>Denominación Emisor</th>
-            <th>Último Comp.</th>
-            <th>Notas</th>
-            <th>Acciones</th>
-          </tr>
-        </thead>
-        <tbody id="tabla-proveedores-body"></tbody>
-      </table>
-    </section>
+          <div class="tabla-scroll tabla-proveedores-scroll">
+            <table class="tabla tabla-proveedores">
+              <thead>
+                <tr>
+                  <th>CUIT</th>
+                  <th>Tipo Doc.</th>
+                  <th>Denominación Emisor</th>
+                  <th>Último Comp.</th>
+                  <th>Notas</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-proveedores-body"></tbody>
+            </table>
+          </div>
+        </section>
 
-    <div id="tabla-contenedor">
-      <table>
-        <thead></thead>
-        <tbody id="tabla-body"></tbody>
-      </table>
+        <section id="tabla-contenedor" class="tarjeta tarjeta-tabla">
+          <div class="tabla-scroll tabla-comprobantes-scroll">
+            <table class="tabla tabla-comprobantes">
+              <thead></thead>
+              <tbody id="tabla-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
     </div>
-  </main>
 
-  <script type="module" src="/src/main.js"></script>
-</body>
-
+    <script type="module" src="/src/main.js"></script>
+  </body>
 </html>
