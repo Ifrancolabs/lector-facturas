@@ -187,12 +187,11 @@ body {
   margin: 0 auto;
   border-radius: var(--radius);
   overflow: hidden;
-  border: 1px solid var(--border);
-  background: #000000;
 }
 
-.lector-qr:empty {
-  display: none;
+.lector-qr:not(:empty) {
+  border: 1px solid var(--border);
+  background: #000000;
 }
 
 /* Tarjetas */
