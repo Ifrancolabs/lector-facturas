@@ -315,7 +315,7 @@ btnCamara?.addEventListener('click', async () => {
         if (modoCamara !== 'LOCAL') {
             if (modoCamara === 'REMOTO') {
                 await detenerCamara();
-                if (btnEscanerRemoto) btnEscanerRemoto.textContent = 'Escanear hacia PC';
+                if (btnEscanerRemoto) btnEscanerRemoto.textContent = 'Escaner Remoto';
             }
 
             await iniciarCamara('lector-qr', (urlQR) => {
@@ -393,7 +393,7 @@ btnEscanerRemoto?.addEventListener('click', async () => {
         } else {
             await detenerCamara();
             modoCamara = null;
-            btnEscanerRemoto.textContent = 'Escanear hacia PC';
+            btnEscanerRemoto.textContent = 'Escaner Remoto';
             if (btnCamara) btnCamara.disabled = listaComprobantes.length === 0;
             if (mensajeEstado) {
                 mensajeEstado.textContent = 'Escáner remoto detenido.';
@@ -402,7 +402,7 @@ btnEscanerRemoto?.addEventListener('click', async () => {
     } catch (err) {
         console.error('Error con la cámara remota:', err);
         modoCamara = null;
-        btnEscanerRemoto.textContent = 'Escanear hacia PC';
+        btnEscanerRemoto.textContent = 'Escaner Remoto';
         if (btnCamara) btnCamara.disabled = listaComprobantes.length === 0;
         if (mensajeEstado) {
             mensajeEstado.textContent = `No se pudo abrir la cámara: ${err?.message || err}`;
