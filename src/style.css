@@ -162,6 +162,17 @@ body {
   color: var(--text);
 }
 
+.btn-peligro {
+  background: var(--surface);
+  color: var(--danger);
+  border-color: #fecaca;
+}
+
+.btn-peligro:hover:not(:disabled) {
+  background: var(--err-bg);
+  border-color: #fca5a5;
+}
+
 /* Contenido y estado */
 .contenido {
   display: flex;
@@ -230,9 +241,16 @@ body {
 
 .tarjeta-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.tarjeta-header-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .tarjeta-header h2 {

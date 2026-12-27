@@ -21,21 +21,25 @@ import {
     guardarProveedor,
     obtenerTodosLosProveedores,
     eliminarProveedor,
+    eliminarTodosLosProveedores,
 } from './proveedoresService.js';
 import { iniciarCamara, detenerCamara, reproducirBip } from './scanner.js';
 
 let listaComprobantes = [];
 const clavesEscaneadas = new Set();
 let modoCamara = null;
-const btnEscanerRemoto = document.getElementById('btn-escaner-remoto');
 let filtrosActivos = {};
 let proveedorPendiente = null;
+let usuarioActual = null;
+let ultimoUserIdCargado = null;
 
 // Referencias del DOM
 const inputArchivo = document.getElementById('input-archivo');
 const btnCamara = document.getElementById('btn-camara');
+const btnEscanerRemoto = document.getElementById('btn-escaner-remoto');
 const btnExportar = document.getElementById('btn-exportar');
 const btnExportarCSV = document.getElementById('btn-exportar-csv');
+const btnQuitarExcel = document.getElementById('btn-quitar-excel');
 const tbody = document.getElementById('tabla-body');
 const thead = tbody?.closest('table')?.querySelector('thead');
 const mensajeEstado = document.getElementById('estado');
@@ -49,6 +53,7 @@ const btnOmitirProveedor = document.getElementById('btn-omitir-proveedor');
 const btnProveedores = document.getElementById('btn-proveedores');
 const panelProveedores = document.getElementById('panel-proveedores');
 const btnCerrarProveedores = document.getElementById('btn-cerrar-proveedores');
+const btnEliminarTodosProveedores = document.getElementById('btn-eliminar-todos-proveedores');
 const contadorProveedores = document.getElementById('contador-proveedores');
 const formProveedor = document.getElementById('form-proveedor');
 const inputProvCuit = document.getElementById('prov-cuit');
@@ -59,8 +64,6 @@ const btnSubmitProveedor = document.getElementById('btn-submit-proveedor');
 const btnCancelarEdicion = document.getElementById('btn-cancelar-edicion');
 const inputBuscarProveedor = document.getElementById('buscar-proveedor');
 const tbodyProveedores = document.getElementById('tabla-proveedores-body');
-
-let usuarioActual = null;
 
 const pantallaLogin = document.getElementById('pantalla-login');
 const appPrincipal = document.getElementById('app-principal');
@@ -223,6 +226,7 @@ inputArchivo?.addEventListener('change', async (e) => {
         if (btnCamara) btnCamara.disabled = false;
         if (btnExportar) btnExportar.disabled = false;
         if (btnExportarCSV) btnExportarCSV.disabled = false;
+        if (btnQuitarExcel) btnQuitarExcel.disabled = false;
         if (mensajeEstado) {
             mensajeEstado.textContent = `Cargados: ${listaComprobantes.length} comprobantes.`;
         }
@@ -243,8 +247,7 @@ inputArchivo?.addEventListener('change', async (e) => {
                 }
             );
         }
-    }
-    catch (err) {
+    } catch (err) {
         console.error('Error al leer el archivo:', err);
         if (mensajeEstado) {
             mensajeEstado.textContent = `Error al cargar: ${err.message}`;
@@ -252,7 +255,6 @@ inputArchivo?.addEventListener('change', async (e) => {
     }
 });
 
-// 2. Prender / Apagar cámara
 // 2A. Cámara local (en la misma PC o dispositivo con el Excel cargado)
 btnCamara?.addEventListener('click', async () => {
     btnCamara.disabled = true;
@@ -357,13 +359,51 @@ btnEscanerRemoto?.addEventListener('click', async () => {
     }
 });
 
-// 3. Descargar Excel y CSV
+// 3. Descargar Excel y CSV / Quitar Excel cargado
 btnExportar?.addEventListener('click', () => {
     exportarExcel(obtenerListaFiltrada());
 });
 
 btnExportarCSV?.addEventListener('click', () => {
     exportarCSV(obtenerListaFiltrada());
+});
+
+btnQuitarExcel?.addEventListener('click', async () => {
+    if (listaComprobantes.length === 0) return;
+
+    const aviso =
+        clavesEscaneadas.size > 0
+            ? `Ya escaneaste ${clavesEscaneadas.size} comprobante(s). ¿Seguro que querés quitar el archivo y limpiar la tabla?`
+            : '¿Quitar el archivo cargado y limpiar la tabla actual?';
+
+    if (!confirm(aviso)) return;
+
+    detenerEscuchaRemota();
+
+    if (modoCamara === 'LOCAL') {
+        await detenerCamara().catch(() => { });
+        modoCamara = null;
+        if (btnCamara) btnCamara.textContent = 'Iniciar cámara';
+        if (btnEscanerRemoto) btnEscanerRemoto.disabled = false;
+    }
+
+    listaComprobantes = [];
+    clavesEscaneadas.clear();
+    filtrosActivos = {};
+    if (inputArchivo) inputArchivo.value = '';
+    if (thead) thead.innerHTML = '';
+    if (tbody) tbody.innerHTML = '';
+    cerrarPanelNuevoProveedor();
+
+    if (btnCamara) btnCamara.disabled = true;
+    if (btnExportar) btnExportar.disabled = true;
+    if (btnExportarCSV) btnExportarCSV.disabled = true;
+    btnQuitarExcel.disabled = true;
+
+    if (mensajeEstado) {
+        mensajeEstado.textContent =
+            'Archivo quitado. Subí un archivo de Mis Comprobantes (Excel o CSV) para comenzar.';
+    }
 });
 
 // 4. Panel rápido para proveedor nuevo detectado por QR
@@ -450,9 +490,12 @@ function cargarProveedorEnFormulario(prov) {
 
 function renderizarProveedores() {
     if (!tbodyProveedores) return;
-
     const todos = obtenerTodosLosProveedores();
+
     if (contadorProveedores) contadorProveedores.textContent = String(todos.length);
+    if (btnEliminarTodosProveedores) {
+        btnEliminarTodosProveedores.disabled = todos.length === 0;
+    }
 
     const filtro = (inputBuscarProveedor?.value ?? '').trim().toLowerCase();
     const filtrados = filtro
@@ -554,40 +597,83 @@ formProveedor?.addEventListener('submit', async (e) => {
     renderizarProveedores();
 });
 
-let ultimoUserIdCargado = null;
+btnEliminarTodosProveedores?.addEventListener('click', async () => {
+    const total = obtenerTodosLosProveedores().length;
+    if (total === 0) return;
+
+    if (
+        !confirm(
+            `¿Eliminar los ${total} proveedores guardados en la agenda? Esta acción los borra de la base de datos y no se puede deshacer.`
+        )
+    ) {
+        return;
+    }
+
+    btnEliminarTodosProveedores.disabled = true;
+    btnEliminarTodosProveedores.textContent = 'Eliminando...';
+
+    try {
+        const ok = await eliminarTodosLosProveedores();
+        if (ok) {
+            limpiarFormularioProveedor();
+            renderizarProveedores();
+            if (mensajeEstado) {
+                mensajeEstado.textContent = 'Se eliminaron todos los proveedores de la agenda.';
+            }
+        } else if (mensajeEstado) {
+            mensajeEstado.textContent = 'No se pudieron eliminar los proveedores. Revisá tu conexión.';
+        }
+    } finally {
+        btnEliminarTodosProveedores.textContent = 'Eliminar todos';
+        btnEliminarTodosProveedores.disabled = obtenerTodosLosProveedores().length === 0;
+    }
+});
 
 // 6. Autenticación con Supabase
-function actualizarSesionUI(session) {
+async function actualizarSesionUI(session) {
     usuarioActual = session?.user ?? null;
     const logueado = Boolean(usuarioActual);
 
     if (pantallaLogin) pantallaLogin.hidden = logueado;
     if (appPrincipal) appPrincipal.hidden = !logueado;
 
-    if (!logueado) {
-        if (camaraActiva)
-            detenerEscuchaRemota();
-
-        if (modoCamara) {
-            detenerCamara().catch(() => { });
-            modoCamara = null;
-            if (btnCamara) btnCamara.textContent = 'Iniciar cámara';
-            if (btnEscanerRemoto) {
-                btnEscanerRemoto.textContent = 'Escanear hacia PC';
-                btnEscanerRemoto.disabled = false;
+    if (logueado) {
+        if (ultimoUserIdCargado !== usuarioActual.id) {
+            ultimoUserIdCargado = usuarioActual.id;
+            await cargarProveedores(usuarioActual.id);
+            if (panelProveedores && !panelProveedores.hidden) {
+                renderizarProveedores();
             }
         }
-        listaComprobantes = [];
-        clavesEscaneadas.clear();
-        filtrosActivos = {};
-        if (tbody) tbody.innerHTML = '';
-        if (thead) thead.innerHTML = '';
-        if (panelProveedores) panelProveedores.hidden = true;
-        if (panelNuevoProveedor) panelNuevoProveedor.hidden = true;
-        if (btnCamara) btnCamara.disabled = true;
-        if (btnExportar) btnExportar.disabled = true;
-        if (btnExportarCSV) btnExportarCSV.disabled = true;
+        return;
     }
+
+    ultimoUserIdCargado = null;
+    limpiarCacheProveedores();
+    detenerEscuchaRemota();
+
+    if (modoCamara) {
+        detenerCamara().catch(() => { });
+        modoCamara = null;
+        if (btnCamara) btnCamara.textContent = 'Iniciar cámara';
+        if (btnEscanerRemoto) {
+            btnEscanerRemoto.textContent = 'Escanear hacia PC';
+            btnEscanerRemoto.disabled = false;
+        }
+    }
+
+    listaComprobantes = [];
+    clavesEscaneadas.clear();
+    filtrosActivos = {};
+    if (inputArchivo) inputArchivo.value = '';
+    if (tbody) tbody.innerHTML = '';
+    if (thead) thead.innerHTML = '';
+    if (panelProveedores) panelProveedores.hidden = true;
+    if (panelNuevoProveedor) panelNuevoProveedor.hidden = true;
+    if (btnCamara) btnCamara.disabled = true;
+    if (btnExportar) btnExportar.disabled = true;
+    if (btnExportarCSV) btnExportarCSV.disabled = true;
+    if (btnQuitarExcel) btnQuitarExcel.disabled = true;
 }
 
 formLogin?.addEventListener('submit', async (e) => {

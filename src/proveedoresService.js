@@ -150,6 +150,24 @@ export async function eliminarProveedor(cuit) {
     return true;
 }
 
+export async function eliminarTodosLosProveedores() {
+    const uid = await obtenerUserId();
+    if (!uid) return false;
+
+    const { error } = await supabase
+        .from('proveedores')
+        .delete()
+        .eq('user_id', uid);
+
+    if (error) {
+        console.error('Error al eliminar todos los proveedores en Supabase:', error);
+        return false;
+    }
+
+    agendaCache.clear();
+    return true;
+}
+
 export async function aprenderProveedoresDeLista(lista) {
     if (!Array.isArray(lista) || lista.length === 0) return;
 

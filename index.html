@@ -41,6 +41,14 @@
         </label>
         <input type="file" id="input-archivo" accept=".xlsx,.xls,.csv" class="sr-only" />
 
+        <label for="input-archivo" class="btn btn-primario">
+          Subir Excel / CSV
+        </label>
+        <input type="file" id="input-archivo" accept=".xlsx,.xls,.csv" class="sr-only" />
+        <button type="button" id="btn-quitar-excel" class="btn btn-peligro" disabled>
+          Quitar Excel
+        </button>
+
         <button type="button" id="btn-camara" class="btn btn-acento" disabled>
           Iniciar cámara
         </button>
@@ -54,8 +62,8 @@
           Exportar CSV
         </button>
         <button type="button" id="btn-escaner-remoto" class="btn btn-secundario">
-            Escanear hacia PC
-          </button>
+          Escanear hacia PC
+        </button>
         <button type="button" id="btn-logout" class="btn btn-fantasma">
           Salir
         </button>
@@ -89,9 +97,14 @@
             Agenda de Proveedores
             <span id="contador-proveedores" class="badge">0</span>
           </h2>
-          <button type="button" id="btn-cerrar-proveedores" class="btn btn-fantasma">
-            Cerrar
-          </button>
+          <div class="tarjeta-header-acciones">
+            <button type="button" id="btn-eliminar-todos-proveedores" class="btn btn-peligro" disabled>
+              Eliminar todos
+            </button>
+            <button type="button" id="btn-cerrar-proveedores" class="btn btn-fantasma">
+              Cerrar
+            </button>
+          </div>
         </div>
 
         <form id="form-proveedor" class="form-proveedor">
