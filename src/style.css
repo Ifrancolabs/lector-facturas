@@ -128,7 +128,7 @@ body {
 
 .btn-primario {
   background: var(--primary);
-  color: #ffffff;
+  color: #06090d;
 }
 
 .btn-primario:hover:not(:disabled) {
@@ -164,15 +164,16 @@ body {
   color: var(--text);
 }
 
-.btn-peligro {
-  background: var(--surface);
+.btn-peligro,
+.tabla-proveedores td:last-child button:last-child {
   color: var(--danger);
-  border-color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.35);
 }
 
-.btn-peligro:hover:not(:disabled) {
+.btn-peligro:hover:not(:disabled),
+.tabla-proveedores td:last-child button:last-child:hover {
   background: var(--err-bg);
-  border-color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.6);
 }
 
 /* Contenido y estado */
@@ -220,15 +221,15 @@ body {
 }
 
 .tarjeta-alerta {
-  border-color: #93c5fd;
-  background: #eff6ff;
+  border-color: rgba(59, 130, 246, 0.45);
+  background: rgba(37, 99, 235, 0.14);
 }
 
 .alerta-texto {
   margin: 0;
   font-size: 0.92rem;
   font-weight: 500;
-  color: #1e3a8a;
+  color: #bfdbfe;
 }
 
 .nuevo-prov-controles {
@@ -398,7 +399,7 @@ body {
 }
 
 .tabla-comprobantes thead th.th-ordenable:hover {
-  background: #e2e8f0;
+  background: #243447;
 }
 
 .tabla-comprobantes thead th.orden-activo {
@@ -458,13 +459,13 @@ body {
 }
 
 .tabla-comprobantes td[contenteditable='true']:hover {
-  background: rgba(15, 23, 42, 0.03);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .tabla-comprobantes td[contenteditable='true']:focus {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  background: #ffffff;
+  background: var(--bg);
 }
 
 /* Colores por estado */
