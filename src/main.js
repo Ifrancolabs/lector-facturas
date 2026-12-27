@@ -28,7 +28,7 @@ import { iniciarCamara, detenerCamara, reproducirBip } from './scanner.js';
 let listaComprobantes = [];
 const clavesEscaneadas = new Set();
 let modoCamara = null;
-let filtrosActivos = {};
+let ordenActual = { columna: null, direccion: null };
 let proveedorPendiente = null;
 let usuarioActual = null;
 let ultimoUserIdCargado = null;
@@ -74,19 +74,95 @@ const textoLoginError = document.getElementById('login-error');
 const btnLogin = document.getElementById('btn-login');
 const btnLogout = document.getElementById('btn-logout');
 
-function obtenerListaFiltrada() {
-    const entradas = Object.entries(filtrosActivos).filter(([, valor]) => valor !== '');
-    if (entradas.length === 0) return listaComprobantes;
+function parsearFechaOrden(valor) {
+    const txt = String(valor ?? '').trim();
+    let m = txt.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime();
 
-    return listaComprobantes.filter((item) =>
-        entradas.every(([columna, buscado]) => {
-            if (columna === 'Estado') {
-                return item.estado === buscado;
-            }
-            const valorCelda = String(item.filaOriginal?.[columna] ?? '').toLowerCase();
-            return valorCelda.includes(buscado.toLowerCase());
-        })
+    m = txt.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+
+    return null;
+}
+
+function parsearNumeroOrden(valor) {
+    if (typeof valor === 'number' && !Number.isNaN(valor)) return valor;
+    const txt = String(valor ?? '').trim().replace(/\s+/g, '');
+    if (!txt || !/^-?[\d.,]+$/.test(txt)) return null;
+
+    if (txt.includes(',')) {
+        const n = Number(txt.replace(/\./g, '').replace(',', '.'));
+        return Number.isNaN(n) ? null : n;
+    }
+
+    if ((txt.match(/\./g) || []).length > 1) {
+        const n = Number(txt.replace(/\./g, ''));
+        return Number.isNaN(n) ? null : n;
+    }
+
+    const n = Number(txt);
+    return Number.isNaN(n) ? null : n;
+}
+
+function obtenerValorColumna(item, columna) {
+    if (columna === 'Estado') return item.estado ?? '';
+    if (columna === 'Importe QR') return item.importeQR;
+    return item.filaOriginal?.[columna] ?? '';
+}
+
+function compararValores(a, b, direccion) {
+    const vacioA = a === null || a === undefined || String(a).trim() === '';
+    const vacioB = b === null || b === undefined || String(b).trim() === '';
+
+    if (vacioA && vacioB) return 0;
+    if (vacioA) return 1;
+    if (vacioB) return -1;
+
+    const factor = direccion === 'desc' ? -1 : 1;
+
+    const fechaA = parsearFechaOrden(a);
+    const fechaB = parsearFechaOrden(b);
+    if (fechaA !== null && fechaB !== null) {
+        return (fechaA - fechaB) * factor;
+    }
+
+    const numA = parsearNumeroOrden(a);
+    const numB = parsearNumeroOrden(b);
+    if (numA !== null && numB !== null) {
+        return (numA - numB) * factor;
+    }
+
+    return (
+        String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' }) * factor
     );
+}
+
+function obtenerListaOrdenada() {
+    if (!ordenActual.columna || !ordenActual.direccion) {
+        return listaComprobantes;
+    }
+
+    const { columna, direccion } = ordenActual;
+    return [...listaComprobantes].sort((itemA, itemB) =>
+        compararValores(
+            obtenerValorColumna(itemA, columna),
+            obtenerValorColumna(itemB, columna),
+            direccion
+        )
+    );
+}
+
+function alternarOrden(columna) {
+    if (ordenActual.columna !== columna) {
+        ordenActual = { columna, direccion: 'asc' };
+    } else if (ordenActual.direccion === 'asc') {
+        ordenActual = { columna, direccion: 'desc' };
+    } else {
+        ordenActual = { columna: null, direccion: null };
+    }
+
+    renderizarEncabezados();
+    renderizarFilas();
 }
 
 function renderizarEncabezados() {
@@ -94,53 +170,30 @@ function renderizarEncabezados() {
     thead.innerHTML = '';
 
     const trTitulos = document.createElement('tr');
-    ['Estado', ...COLUMNAS_ARCA, 'Importe QR'].forEach((texto) => {
+    ['Estado', ...COLUMNAS_ARCA, 'Importe QR'].forEach((columna) => {
         const th = document.createElement('th');
-        th.textContent = texto;
+        th.className = 'th-ordenable';
+
+        const activo = ordenActual.columna === columna && ordenActual.direccion !== null;
+        if (activo) th.classList.add('orden-activo');
+
+        const icono =
+            !activo ? '↕' : ordenActual.direccion === 'asc' ? '↑' : '↓';
+
+        th.innerHTML = `<span class="th-contenido">${columna}<span class="icono-orden">${icono}</span></span>`;
+        th.title = `Ordenar por ${columna}`;
+        th.addEventListener('click', () => alternarOrden(columna));
+
         trTitulos.appendChild(th);
     });
 
-    const trFiltros = document.createElement('tr');
-    trFiltros.className = 'fila-filtros';
-
-    const thEstado = document.createElement('th');
-    const selectEstado = document.createElement('select');
-    selectEstado.innerHTML = `
-    <option value="">Todos</option>
-    <option value="PENDIENTE">PENDIENTE</option>
-    <option value="COINCIDE">COINCIDE</option>
-    <option value="DIFERENCIA">DIFERENCIA</option>
-    <option value="NO_EN_AFIP">NO_EN_AFIP</option>`;
-    selectEstado.addEventListener('change', (e) => {
-        filtrosActivos['Estado'] = e.target.value;
-        renderizarFilas();
-    });
-    thEstado.appendChild(selectEstado);
-    trFiltros.appendChild(thEstado);
-
-    COLUMNAS_ARCA.forEach((col) => {
-        const th = document.createElement('th');
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.placeholder = 'Filtrar...';
-        input.addEventListener('input', (e) => {
-            filtrosActivos[col] = e.target.value.trim();
-            renderizarFilas();
-        });
-        th.appendChild(input);
-        trFiltros.appendChild(th);
-    });
-
-    trFiltros.appendChild(document.createElement('th'));
-
     thead.appendChild(trTitulos);
-    thead.appendChild(trFiltros);
 }
 
 function renderizarFilas() {
     if (!tbody) return;
     tbody.innerHTML = '';
-    const visibles = obtenerListaFiltrada();
+    const visibles = obtenerListaOrdenada();
 
     visibles.forEach((item) => {
         const tr = document.createElement('tr');
@@ -217,7 +270,7 @@ inputArchivo?.addEventListener('change', async (e) => {
     try {
         listaComprobantes = await leerArchivoAFIP(file);
         clavesEscaneadas.clear();
-        filtrosActivos = {};
+        ordenActual = { columna: null, direccion: null };
 
         renderizarEncabezados();
         renderizarFilas();
@@ -361,11 +414,11 @@ btnEscanerRemoto?.addEventListener('click', async () => {
 
 // 3. Descargar Excel y CSV / Quitar Excel cargado
 btnExportar?.addEventListener('click', () => {
-    exportarExcel(obtenerListaFiltrada());
+    exportarExcel(obtenerListaOrdenada());
 });
 
 btnExportarCSV?.addEventListener('click', () => {
-    exportarCSV(obtenerListaFiltrada());
+    exportarCSV(obtenerListaOrdenada());
 });
 
 btnQuitarExcel?.addEventListener('click', async () => {
@@ -389,7 +442,7 @@ btnQuitarExcel?.addEventListener('click', async () => {
 
     listaComprobantes = [];
     clavesEscaneadas.clear();
-    filtrosActivos = {};
+    ordenActual = { columna: null, direccion: null };
     if (inputArchivo) inputArchivo.value = '';
     if (thead) thead.innerHTML = '';
     if (tbody) tbody.innerHTML = '';
@@ -664,7 +717,7 @@ async function actualizarSesionUI(session) {
 
     listaComprobantes = [];
     clavesEscaneadas.clear();
-    filtrosActivos = {};
+    ordenActual = { columna: null, direccion: null };
     if (inputArchivo) inputArchivo.value = '';
     if (tbody) tbody.innerHTML = '';
     if (thead) thead.innerHTML = '';

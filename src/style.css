@@ -388,30 +388,40 @@ body {
 }
 
 /* Fila de filtros */
-.tabla thead tr.fila-filtros th {
-  top: 35px;
-  z-index: 2;
-  padding: 6px 8px;
-  background: #f8fafc;
+/* Encabezados ordenables */
+.tabla-comprobantes thead th.th-ordenable {
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.fila-filtros input,
-.fila-filtros select {
-  width: 100%;
-  min-width: 95px;
-  padding: 5px 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.8rem;
-  font-family: inherit;
+.tabla-comprobantes thead th.th-ordenable:hover {
+  background: #e2e8f0;
 }
 
-.fila-filtros input:focus,
-.fila-filtros select:focus {
-  outline: none;
-  border-color: var(--accent);
+.tabla-comprobantes thead th.orden-activo {
+  color: var(--accent);
+}
+
+.th-contenido {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icono-orden {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  opacity: 0.55;
+}
+
+.th-ordenable:hover .icono-orden {
+  opacity: 0.9;
+}
+
+.orden-activo .icono-orden {
+  color: var(--accent);
+  opacity: 1;
 }
 
 /* Columna Estado fija a la izquierda en pantallas medianas/grandes */
