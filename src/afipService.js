@@ -241,7 +241,7 @@ export async function leerArchivoAFIP(file) {
                 filaOriginal: fila,
             };
         });
-    aprenderProveedoresDeLista(lista);
+    await aprenderProveedoresDeLista(lista);
     return lista;
 }
 

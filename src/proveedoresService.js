@@ -1,131 +1,224 @@
-const STORAGE_PROVEEDORES = 'lector_qr_proveedores_v2';
+import { supabase } from './supabaseClient.js';
 
-let cacheAgenda = null;
+const agendaCache = new Map();
+let userIdActual = null;
 
 export function limpiarCuit(valor) {
     return String(valor ?? '').replace(/\D/g, '');
 }
 
-function esNombreValido(nombre) {
-    const limpio = String(nombre ?? '').trim();
-    if (!limpio) return false;
-    if (limpio === 'No encontrado en AFIP') return false;
-    if (limpio.startsWith('Sin nombre')) return false;
-    return true;
+async function obtenerUserId() {
+    if (userIdActual) return userIdActual;
+    const { data } = await supabase.auth.getSession();
+    userIdActual = data.session?.user?.id ?? null;
+    return userIdActual;
 }
 
-function leerAgenda() {
-    if (cacheAgenda) return cacheAgenda;
+function filaAProveedor(row) {
+    return {
+        cuit: row.cuit,
+        tipoDoc: row.tipo_doc || 'CUIT',
+        nombre: row.nombre || '',
+        ultimoTipoCmp: row.ultimo_tipo_cmp || '',
+        notas: row.notas || '',
+    };
+}
 
-    try {
-        const guardado = JSON.parse(localStorage.getItem(STORAGE_PROVEEDORES) || '{}');
-        cacheAgenda = guardado && typeof guardado === 'object' ? guardado : {};
-    } catch {
-        cacheAgenda = {};
+export function limpiarCacheProveedores() {
+    agendaCache.clear();
+    userIdActual = null;
+}
+
+export async function cargarProveedores(userId = null) {
+    if (userId) userIdActual = userId;
+    const uid = await obtenerUserId();
+    if (!uid) {
+        agendaCache.clear();
+        return [];
     }
 
-    return cacheAgenda;
+    const { data, error } = await supabase
+        .from('proveedores')
+        .select('cuit, tipo_doc, nombre, ultimo_tipo_cmp, notas')
+        .eq('user_id', uid)
+        .order('nombre', { ascending: true });
+
+    if (error) {
+        console.error('Error al cargar proveedores desde Supabase:', error);
+        return obtenerTodosLosProveedores();
+    }
+
+    agendaCache.clear();
+    (data || []).forEach((row) => {
+        const prov = filaAProveedor(row);
+        agendaCache.set(prov.cuit, prov);
+    });
+
+    return obtenerTodosLosProveedores();
 }
 
-function persistirAgenda(agenda) {
-    cacheAgenda = agenda;
-    localStorage.setItem(STORAGE_PROVEEDORES, JSON.stringify(agenda));
-}
-
-/**
- * Devuelve el objeto completo del proveedor o null si no existe.
- */
 export function buscarProveedor(cuit) {
     const clave = limpiarCuit(cuit);
     if (!clave) return null;
-    return leerAgenda()[clave] ?? null;
+    return agendaCache.get(clave) ?? null;
 }
 
-/**
- * Devuelve todos los proveedores como lista ordenada alfabéticamente por nombre.
- */
 export function obtenerTodosLosProveedores() {
-    const agenda = leerAgenda();
-    return Object.values(agenda).sort((a, b) =>
+    return Array.from(agendaCache.values()).sort((a, b) =>
         a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' })
     );
 }
 
-/**
- * Crea o actualiza un proveedor conservando los datos previos que no se pasen.
- */
-export function guardarProveedor({ cuit, tipoDoc, nombre, ultimoTipoCmp, notas }) {
-    const clave = limpiarCuit(cuit);
-    if (!clave || !esNombreValido(nombre)) return null;
+export async function guardarProveedor({
+    cuit,
+    tipoDoc,
+    nombre,
+    ultimoTipoCmp,
+    notas,
+}) {
+    const cuitLimpio = limpiarCuit(cuit);
+    const nombreLimpio = String(nombre ?? '').trim();
+    if (!cuitLimpio || !nombreLimpio) return null;
 
-    const agenda = leerAgenda();
-    const existente = agenda[clave] || {};
+    const uid = await obtenerUserId();
+    if (!uid) {
+        console.error('No hay sesión activa para guardar el proveedor.');
+        return null;
+    }
 
+    const existente = agendaCache.get(cuitLimpio);
     const registro = {
-        cuit: clave,
-        tipoDoc: String(tipoDoc ?? existente.tipoDoc ?? 'CUIT').trim() || 'CUIT',
-        nombre: String(nombre).trim(),
-        ultimoTipoCmp: String(ultimoTipoCmp ?? existente.ultimoTipoCmp ?? '').trim(),
-        notas: notas !== undefined ? String(notas).trim() : (existente.notas ?? ''),
+        cuit: cuitLimpio,
+        tipoDoc: String(tipoDoc || existente?.tipoDoc || 'CUIT').trim(),
+        nombre: nombreLimpio,
+        ultimoTipoCmp:
+            ultimoTipoCmp !== undefined
+                ? String(ultimoTipoCmp).trim()
+                : existente?.ultimoTipoCmp || '',
+        notas:
+            notas !== undefined ? String(notas).trim() : existente?.notas || '',
     };
 
-    agenda[clave] = registro;
-    persistirAgenda(agenda);
+    // Actualiza en memoria de inmediato para que la UI responda al instante
+    agendaCache.set(cuitLimpio, registro);
+
+    const { error } = await supabase.from('proveedores').upsert(
+        {
+            user_id: uid,
+            cuit: registro.cuit,
+            tipo_doc: registro.tipoDoc,
+            nombre: registro.nombre,
+            ultimo_tipo_cmp: registro.ultimoTipoCmp,
+            notas: registro.notas,
+            updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id,cuit' }
+    );
+
+    if (error) {
+        console.error('Error al guardar proveedor en Supabase:', error);
+        if (existente) {
+            agendaCache.set(cuitLimpio, existente);
+        } else {
+            agendaCache.delete(cuitLimpio);
+        }
+        return null;
+    }
+
     return registro;
 }
 
-/**
- * Elimina un proveedor de la agenda por su CUIT.
- */
-export function eliminarProveedor(cuit) {
-    const clave = limpiarCuit(cuit);
-    if (!clave) return false;
+export async function eliminarProveedor(cuit) {
+    const cuitLimpio = limpiarCuit(cuit);
+    if (!cuitLimpio) return false;
 
-    const agenda = leerAgenda();
-    if (!agenda[clave]) return false;
+    const uid = await obtenerUserId();
+    if (!uid) return false;
 
-    delete agenda[clave];
-    persistirAgenda(agenda);
+    const { error } = await supabase
+        .from('proveedores')
+        .delete()
+        .eq('user_id', uid)
+        .eq('cuit', cuitLimpio);
+
+    if (error) {
+        console.error('Error al eliminar proveedor en Supabase:', error);
+        return false;
+    }
+
+    agendaCache.delete(cuitLimpio);
     return true;
 }
 
-/**
- * Recorre todas las filas de un Excel/CSV recién cargado y guarda los emisores en una sola escritura.
- */
-export function aprenderProveedoresDeLista(lista) {
-    const agenda = leerAgenda();
-    let huboCambios = false;
+export async function aprenderProveedoresDeLista(lista) {
+    if (!Array.isArray(lista) || lista.length === 0) return;
+
+    const uid = await obtenerUserId();
+    if (!uid) return;
+
+    // Deduplica por CUIT antes de hacer upsert (Postgres rechaza CUITs repetidos en el mismo lote)
+    const lote = new Map();
+    const ahora = new Date().toISOString();
 
     lista.forEach((item) => {
-        const fila = item.filaOriginal || {};
-        const clave = limpiarCuit(fila['Nro. Doc. Emisor']);
-        const nombre = String(fila['Denominación Emisor'] ?? item.emisor ?? '').trim();
+        const cuit = limpiarCuit(item.filaOriginal?.['Nro. Doc. Emisor']);
+        const nombreEntrante = String(
+            item.emisor || item.filaOriginal?.['Denominación Emisor'] || ''
+        ).trim();
 
-        if (!clave || !esNombreValido(nombre)) return;
+        if (!cuit || !nombreEntrante || nombreEntrante.startsWith('Sin nombre (CUIT')) {
+            return;
+        }
 
-        const tipoDoc = String(fila['Tipo Doc. Emisor'] ?? '').trim() || 'CUIT';
-        const ultimoTipoCmp = String(fila['Tipo'] ?? item.tipoTexto ?? '').trim();
-        const existente = agenda[clave];
+        const existente = agendaCache.get(cuit);
+        const tipoDoc =
+            String(item.filaOriginal?.['Tipo Doc. Emisor'] || existente?.tipoDoc || 'CUIT').trim();
+        const ultimoTipoCmp =
+            String(item.tipoTexto || item.filaOriginal?.['Tipo'] || existente?.ultimoTipoCmp || '').trim();
+
+        // Si ya tenías un nombre personalizado y notas, los respeta
+        const nombreExistente = existente?.nombre?.trim() || '';
+        const nombreFinal =
+            nombreExistente && !nombreExistente.startsWith('Sin nombre (CUIT')
+                ? nombreExistente
+                : nombreEntrante;
+        const notasFinal = existente?.notas || '';
 
         const cambio =
             !existente ||
-            existente.nombre !== nombre ||
+            existente.nombre !== nombreFinal ||
             existente.tipoDoc !== tipoDoc ||
-            (ultimoTipoCmp && existente.ultimoTipoCmp !== ultimoTipoCmp);
+            existente.ultimoTipoCmp !== ultimoTipoCmp;
 
-        if (cambio) {
-            agenda[clave] = {
-                cuit: clave,
-                tipoDoc,
-                nombre,
-                ultimoTipoCmp: ultimoTipoCmp || existente?.ultimoTipoCmp || '',
-                notas: existente?.notas ?? '',
-            };
-            huboCambios = true;
-        }
+        if (!cambio) return;
+
+        const prov = {
+            cuit,
+            tipoDoc,
+            nombre: nombreFinal,
+            ultimoTipoCmp,
+            notas: notasFinal,
+        };
+
+        agendaCache.set(cuit, prov);
+        lote.set(cuit, {
+            user_id: uid,
+            cuit: prov.cuit,
+            tipo_doc: prov.tipoDoc,
+            nombre: prov.nombre,
+            ultimo_tipo_cmp: prov.ultimoTipoCmp,
+            notas: prov.notas,
+            updated_at: ahora,
+        });
     });
 
-    if (huboCambios) {
-        persistirAgenda(agenda);
+    if (lote.size === 0) return;
+
+    const { error } = await supabase
+        .from('proveedores')
+        .upsert(Array.from(lote.values()), { onConflict: 'user_id,cuit' });
+
+    if (error) {
+        console.error('Error al sincronizar proveedores del archivo:', error);
     }
 }

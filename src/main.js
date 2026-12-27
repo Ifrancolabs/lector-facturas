@@ -1,5 +1,11 @@
 import { supabase } from './supabaseClient.js';
 import {
+    enviarEscaneoRemoto,
+    eliminarEscaneoRemoto,
+    suscribirEscaneosRemotos,
+    detenerEscuchaRemota,
+} from './escaneosService.js';
+import {
     COLUMNAS_ARCA,
     leerArchivoAFIP,
     decodificarQR,
@@ -10,6 +16,8 @@ import {
     exportarCSV,
 } from './afipService.js';
 import {
+    cargarProveedores,
+    limpiarCacheProveedores,
     guardarProveedor,
     obtenerTodosLosProveedores,
     eliminarProveedor,
@@ -18,7 +26,8 @@ import { iniciarCamara, detenerCamara, reproducirBip } from './scanner.js';
 
 let listaComprobantes = [];
 const clavesEscaneadas = new Set();
-let camaraActiva = false;
+let camaraActiva = null;
+const btnEscanerRemoto = document.getElementById('btn-escaner-remoto');
 let filtrosActivos = {};
 let proveedorPendiente = null;
 
@@ -98,8 +107,7 @@ function renderizarEncabezados() {
     <option value="PENDIENTE">PENDIENTE</option>
     <option value="COINCIDE">COINCIDE</option>
     <option value="DIFERENCIA">DIFERENCIA</option>
-    <option value="NO_EN_AFIP">NO_EN_AFIP</option>
-  `;
+    <option value="NO_EN_AFIP">NO_EN_AFIP</option>`;
     selectEstado.addEventListener('change', (e) => {
         filtrosActivos['Estado'] = e.target.value;
         renderizarFilas();
@@ -171,6 +179,33 @@ function renderizarFilas() {
     });
 }
 
+function procesarQRLocal(urlQR, origen = '') {
+    try {
+        const datosQR = decodificarQR(urlQR);
+        const resultado = cruzarComprobante(listaComprobantes, datosQR, clavesEscaneadas);
+
+        if (resultado.tipo === 'DUPLICADO') {
+            reproducirBip(440, 150);
+            if (mensajeEstado) mensajeEstado.textContent = 'Factura ya escaneada.';
+            return;
+        }
+
+        reproducirBip(950, 100);
+        const sufijo = origen ? ` (${origen})` : '';
+        if (mensajeEstado) {
+            mensajeEstado.textContent = `Leído${sufijo}: ${datosQR.ptoVta}-${datosQR.nroCmp} → ${resultado.registro.estado}`;
+        }
+        renderizarFilas();
+
+        if (resultado.proveedorDesconocido) {
+            mostrarPanelNuevoProveedor(resultado.registro);
+        }
+    } catch (err) {
+        reproducirBip(250, 200);
+        if (mensajeEstado) mensajeEstado.textContent = err.message;
+    }
+}
+
 // 1. Cargar Excel / CSV
 inputArchivo?.addEventListener('change', async (e) => {
     const file = e.target.files[0];
@@ -191,7 +226,25 @@ inputArchivo?.addEventListener('change', async (e) => {
         if (mensajeEstado) {
             mensajeEstado.textContent = `Cargados: ${listaComprobantes.length} comprobantes.`;
         }
-    } catch (err) {
+
+        if (usuarioActual) {
+            suscribirEscaneosRemotos(
+                usuarioActual.id,
+                async (escaneo) => {
+                    // Evita que un dispositivo en modo celular consuma sus propios envíos
+                    if (modoCamara === 'REMOTO' || listaComprobantes.length === 0) return;
+                    procesarQRLocal(escaneo.url_qr, 'desde celular');
+                    await eliminarEscaneoRemoto(escaneo.id);
+                },
+                (status) => {
+                    if (status === 'SUBSCRIBED' && clavesEscaneadas.size === 0 && mensajeEstado) {
+                        mensajeEstado.textContent = `Cargados: ${listaComprobantes.length} comprobantes. Lista para recibir desde el celular.`;
+                    }
+                }
+            );
+        }
+    }
+    catch (err) {
         console.error('Error al leer el archivo:', err);
         if (mensajeEstado) {
             mensajeEstado.textContent = `Error al cargar: ${err.message}`;
@@ -200,49 +253,107 @@ inputArchivo?.addEventListener('change', async (e) => {
 });
 
 // 2. Prender / Apagar cámara
+// 2A. Cámara local (en la misma PC o dispositivo con el Excel cargado)
 btnCamara?.addEventListener('click', async () => {
     btnCamara.disabled = true;
     try {
-        if (!camaraActiva) {
+        if (modoCamara !== 'LOCAL') {
+            if (modoCamara === 'REMOTO') {
+                await detenerCamara();
+                if (btnEscanerRemoto) btnEscanerRemoto.textContent = 'Escanear hacia PC';
+            }
+
             await iniciarCamara('lector-qr', (urlQR) => {
-                try {
-                    const datosQR = decodificarQR(urlQR);
-                    const resultado = cruzarComprobante(listaComprobantes, datosQR, clavesEscaneadas);
-
-                    if (resultado.tipo === 'DUPLICADO') {
-                        reproducirBip(440, 150);
-                        mensajeEstado.textContent = 'Factura ya escaneada.';
-                        return;
-                    }
-
-                    reproducirBip(950, 100);
-                    mensajeEstado.textContent = `Leído: ${datosQR.ptoVta}-${datosQR.nroCmp} → ${resultado.registro.estado}`;
-                    renderizarFilas();
-
-                    if (resultado.proveedorDesconocido) {
-                        mostrarPanelNuevoProveedor(resultado.registro);
-                    }
-                } catch (err) {
-                    reproducirBip(250, 200);
-                    mensajeEstado.textContent = err.message;
-                }
+                procesarQRLocal(urlQR);
             });
-            camaraActiva = true;
+
+            modoCamara = 'LOCAL';
             btnCamara.textContent = 'Detener cámara';
+            if (btnEscanerRemoto) btnEscanerRemoto.disabled = true;
         } else {
             await detenerCamara();
-            camaraActiva = false;
+            modoCamara = null;
             btnCamara.textContent = 'Iniciar cámara';
+            if (btnEscanerRemoto) btnEscanerRemoto.disabled = false;
         }
     } catch (err) {
         console.error('Error con la cámara:', err);
-        camaraActiva = false;
+        modoCamara = null;
         btnCamara.textContent = 'Iniciar cámara';
+        if (btnEscanerRemoto) btnEscanerRemoto.disabled = false;
         if (mensajeEstado) {
             mensajeEstado.textContent = `No se pudo abrir la cámara: ${err?.message || err}`;
         }
     } finally {
-        btnCamara.disabled = false;
+        btnCamara.disabled = listaComprobantes.length === 0 && modoCamara !== 'LOCAL';
+    }
+});
+
+// 2B. Modo celular (envía los QR escaneados en vivo a la PC)
+const ultimosEnvios = new Map();
+let enviandoQR = false;
+
+btnEscanerRemoto?.addEventListener('click', async () => {
+    if (!usuarioActual) return;
+    btnEscanerRemoto.disabled = true;
+
+    try {
+        if (modoCamara !== 'REMOTO') {
+            if (modoCamara === 'LOCAL') {
+                await detenerCamara();
+                if (btnCamara) btnCamara.textContent = 'Iniciar cámara';
+            }
+
+            ultimosEnvios.clear();
+            await iniciarCamara('lector-qr', async (urlQR) => {
+                const ahora = Date.now();
+                const ultimo = ultimosEnvios.get(urlQR) ?? 0;
+                if (enviandoQR || ahora - ultimo < 4000) return;
+
+                enviandoQR = true;
+                try {
+                    const datosQR = decodificarQR(urlQR);
+                    await enviarEscaneoRemoto(usuarioActual.id, urlQR);
+                    ultimosEnvios.set(urlQR, Date.now());
+                    reproducirBip(1100, 100);
+                    if (mensajeEstado) {
+                        mensajeEstado.textContent = `Enviado a la PC: ${datosQR.ptoVta}-${datosQR.nroCmp} ($${Number(datosQR.importe || 0).toFixed(2)})`;
+                    }
+                } catch (err) {
+                    reproducirBip(250, 200);
+                    if (mensajeEstado) {
+                        mensajeEstado.textContent = err?.message || 'Error al enviar el QR.';
+                    }
+                } finally {
+                    enviandoQR = false;
+                }
+            });
+
+            modoCamara = 'REMOTO';
+            btnEscanerRemoto.textContent = 'Detener escáner PC';
+            if (btnCamara) btnCamara.disabled = true;
+            if (mensajeEstado) {
+                mensajeEstado.textContent = 'Modo celular activo: apuntá a una factura para enviarla a tu PC.';
+            }
+        } else {
+            await detenerCamara();
+            modoCamara = null;
+            btnEscanerRemoto.textContent = 'Escanear hacia PC';
+            if (btnCamara) btnCamara.disabled = listaComprobantes.length === 0;
+            if (mensajeEstado) {
+                mensajeEstado.textContent = 'Escáner remoto detenido.';
+            }
+        }
+    } catch (err) {
+        console.error('Error con la cámara remota:', err);
+        modoCamara = null;
+        btnEscanerRemoto.textContent = 'Escanear hacia PC';
+        if (btnCamara) btnCamara.disabled = listaComprobantes.length === 0;
+        if (mensajeEstado) {
+            mensajeEstado.textContent = `No se pudo abrir la cámara: ${err?.message || err}`;
+        }
+    } finally {
+        btnEscanerRemoto.disabled = false;
     }
 });
 
@@ -282,12 +393,12 @@ function cerrarPanelNuevoProveedor() {
     if (inputNombreProveedor) inputNombreProveedor.value = '';
 }
 
-function confirmarNuevoProveedor() {
+async function confirmarNuevoProveedor() {
     if (!proveedorPendiente) return;
     const nombre = inputNombreProveedor?.value.trim();
     if (!nombre) return;
 
-    const guardado = guardarProveedor({
+    const guardado = await guardarProveedor({
         ...proveedorPendiente,
         nombre,
     });
@@ -299,6 +410,8 @@ function confirmarNuevoProveedor() {
         if (mensajeEstado) {
             mensajeEstado.textContent = `Proveedor guardado: ${guardado.nombre} (${guardado.cuit}).`;
         }
+    } else if (mensajeEstado) {
+        mensajeEstado.textContent = 'No se pudo guardar el proveedor en la base de datos.';
     }
 
     cerrarPanelNuevoProveedor();
@@ -387,10 +500,12 @@ function renderizarProveedores() {
         const btnBorrar = document.createElement('button');
         btnBorrar.type = 'button';
         btnBorrar.textContent = 'Eliminar';
-        btnBorrar.addEventListener('click', () => {
+        btnBorrar.addEventListener('click', async () => {
             if (!confirm(`¿Eliminar a ${prov.nombre} (${prov.cuit}) de la agenda?`)) return;
-            eliminarProveedor(prov.cuit);
-            renderizarProveedores();
+            const ok = await eliminarProveedor(prov.cuit);
+            if (ok) {
+                renderizarProveedores();
+            }
         });
 
         tdAcciones.append(btnEditar, btnBorrar);
@@ -413,10 +528,10 @@ btnCerrarProveedores?.addEventListener('click', () => {
 btnCancelarEdicion?.addEventListener('click', limpiarFormularioProveedor);
 inputBuscarProveedor?.addEventListener('input', renderizarProveedores);
 
-formProveedor?.addEventListener('submit', (e) => {
+formProveedor?.addEventListener('submit', async (e) => {
     e.preventDefault();
 
-    const guardado = guardarProveedor({
+    const guardado = await guardarProveedor({
         cuit: inputProvCuit?.value,
         tipoDoc: selectProvTipoDoc?.value,
         nombre: inputProvNombre?.value,
@@ -424,7 +539,9 @@ formProveedor?.addEventListener('submit', (e) => {
     });
 
     if (!guardado) {
-        if (mensajeEstado) mensajeEstado.textContent = 'Ingresá un CUIT y un nombre válidos.';
+        if (mensajeEstado) {
+            mensajeEstado.textContent = 'Ingresá un CUIT y un nombre válidos (o revisá la conexión).';
+        }
         return;
     }
 
@@ -437,6 +554,8 @@ formProveedor?.addEventListener('submit', (e) => {
     renderizarProveedores();
 });
 
+let ultimoUserIdCargado = null;
+
 // 6. Autenticación con Supabase
 function actualizarSesionUI(session) {
     usuarioActual = session?.user ?? null;
@@ -446,10 +565,17 @@ function actualizarSesionUI(session) {
     if (appPrincipal) appPrincipal.hidden = !logueado;
 
     if (!logueado) {
-        if (camaraActiva) {
+        if (camaraActiva)
+            detenerEscuchaRemota();
+
+        if (modoCamara) {
             detenerCamara().catch(() => { });
-            camaraActiva = false;
+            modoCamara = null;
             if (btnCamara) btnCamara.textContent = 'Iniciar cámara';
+            if (btnEscanerRemoto) {
+                btnEscanerRemoto.textContent = 'Escanear hacia PC';
+                btnEscanerRemoto.disabled = false;
+            }
         }
         listaComprobantes = [];
         clavesEscaneadas.clear();
@@ -479,8 +605,9 @@ formLogin?.addEventListener('submit', async (e) => {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
 
         if (error) {
+            console.error('Error real de Supabase:', error);
             if (textoLoginError) {
-                textoLoginError.textContent = 'Email o contraseña incorrectos.';
+                textoLoginError.textContent = `Error: ${error.message}`;
             }
             return;
         }
