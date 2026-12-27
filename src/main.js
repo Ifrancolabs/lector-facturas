@@ -25,6 +25,8 @@ import {
 } from './proveedoresService.js';
 import { iniciarCamara, detenerCamara, reproducirBip } from './scanner.js';
 
+const STORAGE_PLANILLA_KEY = 'lector_planilla_activa';
+
 let listaComprobantes = [];
 const clavesEscaneadas = new Set();
 let modoCamara = null;
@@ -74,6 +76,107 @@ const textoLoginError = document.getElementById('login-error');
 const btnLogin = document.getElementById('btn-login');
 const btnLogout = document.getElementById('btn-logout');
 
+// Persistencia en sessionStorage (sobrevive a F5, se borra al cerrar la pestaña)
+function guardarPlanillaEnSesion() {
+    if (!usuarioActual || listaComprobantes.length === 0) return;
+    try {
+        sessionStorage.setItem(
+            STORAGE_PLANILLA_KEY,
+            JSON.stringify({
+                userId: usuarioActual.id,
+                lista: listaComprobantes,
+                claves: Array.from(clavesEscaneadas),
+                orden: ordenActual,
+            })
+        );
+    } catch (err) {
+        console.warn('No se pudo guardar la planilla en la sesión (archivo muy grande):', err);
+    }
+}
+
+function limpiarPlanillaEnSesion() {
+    sessionStorage.removeItem(STORAGE_PLANILLA_KEY);
+}
+
+function activarEscuchaRemotaPC() {
+    if (!usuarioActual || listaComprobantes.length === 0) return;
+
+    let avisoConexionMostrado = false;
+
+    suscribirEscaneosRemotos(
+        usuarioActual.id,
+        async (escaneo) => {
+            // Evita que un dispositivo en modo celular consuma sus propios envíos
+            if (modoCamara === 'REMOTO' || listaComprobantes.length === 0) return;
+            procesarQRLocal(escaneo.url_qr, 'desde celular');
+            await eliminarEscaneoRemoto(escaneo.id);
+        },
+        (status) => {
+            if (status === 'SUBSCRIBED' && !avisoConexionMostrado && mensajeEstado && listaComprobantes.length > 0) {
+                avisoConexionMostrado = true;
+                const escaneados = clavesEscaneadas.size;
+                mensajeEstado.textContent =
+                    escaneados > 0
+                        ? `Planilla activa: ${listaComprobantes.length} comprobantes (${escaneados} escaneados). Lista para recibir desde el celular.`
+                        : `Cargados: ${listaComprobantes.length} comprobantes. Lista para recibir desde el celular.`;
+            }
+        }
+    );
+}
+
+function restaurarPlanillaDeSesion() {
+    if (!usuarioActual) return;
+
+    try {
+        const raw = sessionStorage.getItem(STORAGE_PLANILLA_KEY);
+        if (!raw) return;
+
+        const datos = JSON.parse(raw);
+        if (
+            datos.userId !== usuarioActual.id ||
+            !Array.isArray(datos.lista) ||
+            datos.lista.length === 0
+        ) {
+            return;
+        }
+
+        listaComprobantes = datos.lista;
+        clavesEscaneadas.clear();
+        (datos.claves || []).forEach((clave) => clavesEscaneadas.add(clave));
+
+        if (datos.orden && typeof datos.orden === 'object') {
+            ordenActual = {
+                columna: datos.orden.columna ?? null,
+                direccion: datos.orden.direccion ?? null,
+            };
+        } else {
+            ordenActual = { columna: null, direccion: null };
+        }
+
+        renderizarEncabezados();
+        renderizarFilas();
+
+        if (btnCamara) btnCamara.disabled = false;
+        if (btnExportar) btnExportar.disabled = false;
+        if (btnExportarCSV) btnExportarCSV.disabled = false;
+        if (btnQuitarExcel) btnQuitarExcel.disabled = false;
+
+        if (mensajeEstado) {
+            const escaneados = clavesEscaneadas.size;
+            mensajeEstado.textContent =
+                escaneados > 0
+                    ? `Planilla restaurada: ${listaComprobantes.length} comprobantes (${escaneados} escaneados). Conectando con celular...`
+                    : `Planilla restaurada: ${listaComprobantes.length} comprobantes. Conectando con celular...`;
+        }
+
+        activarEscuchaRemotaPC();
+    } catch (err) {
+        console.error('Error al restaurar la planilla:', err);
+        limpiarPlanillaEnSesion();
+    }
+}
+
+// Ordenamiento de la tabla
 function parsearFechaOrden(valor) {
     const txt = String(valor ?? '').trim();
     let m = txt.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -163,6 +266,7 @@ function alternarOrden(columna) {
 
     renderizarEncabezados();
     renderizarFilas();
+    guardarPlanillaEnSesion();
 }
 
 function renderizarEncabezados() {
@@ -177,8 +281,7 @@ function renderizarEncabezados() {
         const activo = ordenActual.columna === columna && ordenActual.direccion !== null;
         if (activo) th.classList.add('orden-activo');
 
-        const icono =
-            !activo ? '↕' : ordenActual.direccion === 'asc' ? '↑' : '↓';
+        const icono = !activo ? '↕' : ordenActual.direccion === 'asc' ? '↑' : '↓';
 
         th.innerHTML = `<span class="th-contenido">${columna}<span class="icono-orden">${icono}</span></span>`;
         th.title = `Ordenar por ${columna}`;
@@ -222,6 +325,7 @@ function renderizarFilas() {
                 if (col === 'Denominación Emisor' && panelProveedores && !panelProveedores.hidden) {
                     renderizarProveedores();
                 }
+                guardarPlanillaEnSesion();
             });
 
             tr.appendChild(td);
@@ -252,6 +356,7 @@ function procesarQRLocal(urlQR, origen = '') {
             mensajeEstado.textContent = `Leído${sufijo}: ${datosQR.ptoVta}-${datosQR.nroCmp} → ${resultado.registro.estado}`;
         }
         renderizarFilas();
+        guardarPlanillaEnSesion();
 
         if (resultado.proveedorDesconocido) {
             mostrarPanelNuevoProveedor(resultado.registro);
@@ -284,22 +389,8 @@ inputArchivo?.addEventListener('change', async (e) => {
             mensajeEstado.textContent = `Cargados: ${listaComprobantes.length} comprobantes.`;
         }
 
-        if (usuarioActual) {
-            suscribirEscaneosRemotos(
-                usuarioActual.id,
-                async (escaneo) => {
-                    // Evita que un dispositivo en modo celular consuma sus propios envíos
-                    if (modoCamara === 'REMOTO' || listaComprobantes.length === 0) return;
-                    procesarQRLocal(escaneo.url_qr, 'desde celular');
-                    await eliminarEscaneoRemoto(escaneo.id);
-                },
-                (status) => {
-                    if (status === 'SUBSCRIBED' && clavesEscaneadas.size === 0 && mensajeEstado) {
-                        mensajeEstado.textContent = `Cargados: ${listaComprobantes.length} comprobantes. Lista para recibir desde el celular.`;
-                    }
-                }
-            );
-        }
+        guardarPlanillaEnSesion();
+        activarEscuchaRemotaPC();
     } catch (err) {
         console.error('Error al leer el archivo:', err);
         if (mensajeEstado) {
@@ -315,7 +406,7 @@ btnCamara?.addEventListener('click', async () => {
         if (modoCamara !== 'LOCAL') {
             if (modoCamara === 'REMOTO') {
                 await detenerCamara();
-                if (btnEscanerRemoto) btnEscanerRemoto.textContent = 'Escaner Remoto';
+                if (btnEscanerRemoto) btnEscanerRemoto.textContent = 'Escanear hacia PC';
             }
 
             await iniciarCamara('lector-qr', (urlQR) => {
@@ -393,7 +484,7 @@ btnEscanerRemoto?.addEventListener('click', async () => {
         } else {
             await detenerCamara();
             modoCamara = null;
-            btnEscanerRemoto.textContent = 'Escaner Remoto';
+            btnEscanerRemoto.textContent = 'Escanear hacia PC';
             if (btnCamara) btnCamara.disabled = listaComprobantes.length === 0;
             if (mensajeEstado) {
                 mensajeEstado.textContent = 'Escáner remoto detenido.';
@@ -402,7 +493,7 @@ btnEscanerRemoto?.addEventListener('click', async () => {
     } catch (err) {
         console.error('Error con la cámara remota:', err);
         modoCamara = null;
-        btnEscanerRemoto.textContent = 'Escaner Remoto';
+        btnEscanerRemoto.textContent = 'Escanear hacia PC';
         if (btnCamara) btnCamara.disabled = listaComprobantes.length === 0;
         if (mensajeEstado) {
             mensajeEstado.textContent = `No se pudo abrir la cámara: ${err?.message || err}`;
@@ -443,6 +534,8 @@ btnQuitarExcel?.addEventListener('click', async () => {
     listaComprobantes = [];
     clavesEscaneadas.clear();
     ordenActual = { columna: null, direccion: null };
+    limpiarPlanillaEnSesion();
+
     if (inputArchivo) inputArchivo.value = '';
     if (thead) thead.innerHTML = '';
     if (tbody) tbody.innerHTML = '';
@@ -499,6 +592,7 @@ async function confirmarNuevoProveedor() {
     if (guardado) {
         sincronizarProveedorEnLista(listaComprobantes, guardado);
         renderizarFilas();
+        guardarPlanillaEnSesion();
         if (panelProveedores && !panelProveedores.hidden) renderizarProveedores();
         if (mensajeEstado) {
             mensajeEstado.textContent = `Proveedor guardado: ${guardado.nombre} (${guardado.cuit}).`;
@@ -644,6 +738,7 @@ formProveedor?.addEventListener('submit', async (e) => {
     if (listaComprobantes.length > 0) {
         sincronizarProveedorEnLista(listaComprobantes, guardado);
         renderizarFilas();
+        guardarPlanillaEnSesion();
     }
 
     limpiarFormularioProveedor();
@@ -697,12 +792,14 @@ async function actualizarSesionUI(session) {
             if (panelProveedores && !panelProveedores.hidden) {
                 renderizarProveedores();
             }
+            restaurarPlanillaDeSesion();
         }
         return;
     }
 
     ultimoUserIdCargado = null;
     limpiarCacheProveedores();
+    limpiarPlanillaEnSesion();
     detenerEscuchaRemota();
 
     if (modoCamara) {
@@ -710,7 +807,7 @@ async function actualizarSesionUI(session) {
         modoCamara = null;
         if (btnCamara) btnCamara.textContent = 'Iniciar cámara';
         if (btnEscanerRemoto) {
-            btnEscanerRemoto.textContent = 'Escaner Remoto';
+            btnEscanerRemoto.textContent = 'Escanear hacia PC';
             btnEscanerRemoto.disabled = false;
         }
     }
@@ -727,6 +824,9 @@ async function actualizarSesionUI(session) {
     if (btnExportar) btnExportar.disabled = true;
     if (btnExportarCSV) btnExportarCSV.disabled = true;
     if (btnQuitarExcel) btnQuitarExcel.disabled = true;
+    if (mensajeEstado) {
+        mensajeEstado.textContent = 'Subí un archivo de Mis Comprobantes (Excel o CSV) para comenzar.';
+    }
 }
 
 formLogin?.addEventListener('submit', async (e) => {
@@ -765,6 +865,7 @@ formLogin?.addEventListener('submit', async (e) => {
 });
 
 btnLogout?.addEventListener('click', async () => {
+    limpiarPlanillaEnSesion();
     await supabase.auth.signOut();
 });
 
