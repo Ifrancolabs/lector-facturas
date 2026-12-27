@@ -319,7 +319,25 @@ body {
 /* Tablas */
 .tarjeta-tabla {
   padding: 0;
+  gap: 0;
   overflow: hidden;
+}
+
+.tabla-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.tabla-footer-exportar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .tabla-scroll {
@@ -408,6 +426,17 @@ body {
 
   .tabla-comprobantes thead th:first-child {
     z-index: 3;
+  }
+
+  .tabla-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    padding: 12px;
+  }
+
+  .tabla-footer-exportar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
 }
 

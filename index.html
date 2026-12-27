@@ -12,7 +12,7 @@
   <section id="pantalla-login" class="pantalla-login" hidden>
     <div class="tarjeta tarjeta-login">
       <div class="marca">
-        <h1>Lector QR ARCA</h1>
+        <h1>Lector De Facturas</h1>
         <p>Iniciá sesión para continuar</p>
       </div>
 
@@ -40,24 +40,15 @@
           Subir Excel / CSV
         </label>
         <input type="file" id="input-archivo" accept=".xlsx,.xls,.csv" class="sr-only" />
-        <button type="button" id="btn-quitar-excel" class="btn btn-peligro" disabled>
-          Quitar Excel
-        </button>
 
         <button type="button" id="btn-camara" class="btn btn-acento" disabled>
           Iniciar cámara
         </button>
-        <button type="button" id="btn-proveedores" class="btn btn-secundario">
-          Proveedores
-        </button>
-        <button type="button" id="btn-exportar" class="btn btn-secundario" disabled>
-          Exportar Excel
-        </button>
-        <button type="button" id="btn-exportar-csv" class="btn btn-secundario" disabled>
-          Exportar CSV
-        </button>
         <button type="button" id="btn-escaner-remoto" class="btn btn-secundario">
           Escanear hacia PC
+        </button>
+        <button type="button" id="btn-proveedores" class="btn btn-secundario">
+          Proveedores
         </button>
         <button type="button" id="btn-logout" class="btn btn-fantasma">
           Salir
@@ -148,6 +139,20 @@
             <thead></thead>
             <tbody id="tabla-body"></tbody>
           </table>
+        </div>
+
+        <div class="tabla-footer">
+          <button type="button" id="btn-quitar-excel" class="btn btn-peligro" disabled>
+            Quitar Excel
+          </button>
+          <div class="tabla-footer-exportar">
+            <button type="button" id="btn-exportar" class="btn btn-secundario" disabled>
+              Exportar Excel
+            </button>
+            <button type="button" id="btn-exportar-csv" class="btn btn-secundario" disabled>
+              Exportar CSV
+            </button>
+          </div>
         </div>
       </section>
     </main>
