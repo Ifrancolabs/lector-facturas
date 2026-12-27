@@ -26,7 +26,7 @@ import { iniciarCamara, detenerCamara, reproducirBip } from './scanner.js';
 
 let listaComprobantes = [];
 const clavesEscaneadas = new Set();
-let camaraActiva = null;
+let modoCamara = null;
 const btnEscanerRemoto = document.getElementById('btn-escaner-remoto');
 let filtrosActivos = {};
 let proveedorPendiente = null;
