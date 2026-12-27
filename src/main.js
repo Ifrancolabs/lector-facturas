@@ -710,7 +710,7 @@ async function actualizarSesionUI(session) {
         modoCamara = null;
         if (btnCamara) btnCamara.textContent = 'Iniciar cámara';
         if (btnEscanerRemoto) {
-            btnEscanerRemoto.textContent = 'Escanear hacia PC';
+            btnEscanerRemoto.textContent = 'Escaner Remoto';
             btnEscanerRemoto.disabled = false;
         }
     }
