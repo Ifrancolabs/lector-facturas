@@ -1,3 +1,4 @@
+import { supabase } from './supabaseClient.js';
 import {
     COLUMNAS_ARCA,
     leerArchivoAFIP,
@@ -49,6 +50,17 @@ const btnSubmitProveedor = document.getElementById('btn-submit-proveedor');
 const btnCancelarEdicion = document.getElementById('btn-cancelar-edicion');
 const inputBuscarProveedor = document.getElementById('buscar-proveedor');
 const tbodyProveedores = document.getElementById('tabla-proveedores-body');
+
+let usuarioActual = null;
+
+const pantallaLogin = document.getElementById('pantalla-login');
+const appPrincipal = document.getElementById('app-principal');
+const formLogin = document.getElementById('form-login');
+const inputLoginEmail = document.getElementById('login-email');
+const inputLoginPassword = document.getElementById('login-password');
+const textoLoginError = document.getElementById('login-error');
+const btnLogin = document.getElementById('btn-login');
+const btnLogout = document.getElementById('btn-logout');
 
 function obtenerListaFiltrada() {
     const entradas = Object.entries(filtrosActivos).filter(([, valor]) => valor !== '');
@@ -423,4 +435,77 @@ formProveedor?.addEventListener('submit', (e) => {
 
     limpiarFormularioProveedor();
     renderizarProveedores();
+});
+
+// 6. Autenticación con Supabase
+function actualizarSesionUI(session) {
+    usuarioActual = session?.user ?? null;
+    const logueado = Boolean(usuarioActual);
+
+    if (pantallaLogin) pantallaLogin.hidden = logueado;
+    if (appPrincipal) appPrincipal.hidden = !logueado;
+
+    if (!logueado) {
+        if (camaraActiva) {
+            detenerCamara().catch(() => { });
+            camaraActiva = false;
+            if (btnCamara) btnCamara.textContent = 'Iniciar cámara';
+        }
+        listaComprobantes = [];
+        clavesEscaneadas.clear();
+        filtrosActivos = {};
+        if (tbody) tbody.innerHTML = '';
+        if (thead) thead.innerHTML = '';
+        if (panelProveedores) panelProveedores.hidden = true;
+        if (panelNuevoProveedor) panelNuevoProveedor.hidden = true;
+        if (btnCamara) btnCamara.disabled = true;
+        if (btnExportar) btnExportar.disabled = true;
+        if (btnExportarCSV) btnExportarCSV.disabled = true;
+    }
+}
+
+formLogin?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (textoLoginError) textoLoginError.textContent = '';
+    if (btnLogin) {
+        btnLogin.disabled = true;
+        btnLogin.textContent = 'Ingresando...';
+    }
+
+    try {
+        const email = inputLoginEmail?.value.trim() ?? '';
+        const password = inputLoginPassword?.value ?? '';
+
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+
+        if (error) {
+            if (textoLoginError) {
+                textoLoginError.textContent = 'Email o contraseña incorrectos.';
+            }
+            return;
+        }
+
+        if (inputLoginPassword) inputLoginPassword.value = '';
+    } catch (err) {
+        if (textoLoginError) {
+            textoLoginError.textContent = `Error de conexión: ${err.message}`;
+        }
+    } finally {
+        if (btnLogin) {
+            btnLogin.disabled = false;
+            btnLogin.textContent = 'Ingresar';
+        }
+    }
+});
+
+btnLogout?.addEventListener('click', async () => {
+    await supabase.auth.signOut();
+});
+
+supabase.auth.getSession().then(({ data: { session } }) => {
+    actualizarSesionUI(session);
+});
+
+supabase.auth.onAuthStateChange((_event, session) => {
+    actualizarSesionUI(session);
 });

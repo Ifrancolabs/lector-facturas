@@ -528,3 +528,31 @@ body {
     max-height: 62vh;
   }
 }
+
+/* Pantalla de Login */
+.pantalla-login {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.tarjeta-login {
+  width: 100%;
+  max-width: 380px;
+  padding: 24px;
+}
+
+.form-login {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.login-error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--danger);
+  min-height: 1.2em;
+}

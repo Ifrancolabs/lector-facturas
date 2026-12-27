@@ -6,7 +6,43 @@
     <title>Lector de Facturas</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
+
+<body>
+    <section id="pantalla-login" class="pantalla-login" hidden>
+      <div class="tarjeta tarjeta-login">
+        <div class="marca">
+          <h1>Lector QR ARCA</h1>
+          <p>Iniciá sesión para continuar</p>
+        </div>
+
+        <form id="form-login" class="form-login">
+          <input
+            type="email"
+            id="login-email"
+            class="campo"
+            placeholder="Email"
+            autocomplete="email"
+            required
+          />
+          <input
+            type="password"
+            id="login-password"
+            class="campo"
+            placeholder="Contraseña"
+            autocomplete="current-password"
+            required
+          />
+          <p id="login-error" class="login-error" role="alert"></p>
+          <button type="submit" id="btn-login" class="btn btn-primario">
+            Ingresar
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <div class="app" id="app-principal" hidden>
+
+  <body>  
     <div class="app">
       <header class="topbar">
         <div class="marca">
@@ -36,6 +72,9 @@
           </button>
           <button type="button" id="btn-exportar-csv" class="btn btn-secundario" disabled>
             Exportar CSV
+          </button>
+          <button type="button" id="btn-logout" class="btn btn-fantasma">
+            Salir
           </button>
         </nav>
       </header>
